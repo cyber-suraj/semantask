@@ -43,7 +43,7 @@ interface ChatStore {
     markMessagesSeen: (conversationId: string, messageIds: string[], userId: string) => void;
     clearTempMessages: (conversationId: string) => void;
     updateEditedMessage: (conversationId: string, messageId: string, newText: string) => void;
-    updateDeletedMessage: (message: UIMessage) => void;
+    updateDeletedMessage: (conversationId: string, messageId: string) => void;
     repliedTo: Record<string, UIMessage | null>;
 
     // conversation helpers
@@ -385,34 +385,32 @@ const useChatStore = create<ChatStore>((set) => ({
                 },
             };
         }),
-    updateDeletedMessage: (updatedMessage: UIMessage) =>
+    updateDeletedMessage: (conversationId, messageId) =>
         set((state) => {
-            const convId = updatedMessage.conversationId;
-            const messages = state.messagesByConversation[convId];
-            if (!messages) return {};
+            const markDeleted = (message: UIMessage): UIMessage =>
+                idOf(message) === messageId
+                    ? { ...message, content: "This message was deleted", isDeleted: true }
+                    : message;
 
-            const updated = messages.map((m) =>
-                m._id === updatedMessage._id ? updatedMessage : m
-            );
+            const updatePreview = (conversation: ClientConversation): ClientConversation => {
+                if (idOf(conversation) !== conversationId || !conversation.lastMessage) return conversation;
+                const lastMessage = markDeleted(conversation.lastMessage);
+                return lastMessage === conversation.lastMessage
+                    ? conversation
+                    : { ...conversation, lastMessage };
+            };
 
-            const updatedConversations = state.conversations.map((conv) =>
-                idOf(conv) === convId
-                    ? {
-                        ...conv,
-                        lastMessage: updated[updated.length - 1],
-                        updatedAt: updated[updated.length - 1]
-                            ? ((updated[updated.length - 1].updatedAt ?? updated[updated.length - 1].createdAt)?.toISOString?.() ?? String(updated[updated.length - 1].createdAt))
-                            : conv.updatedAt,
-                    }
-                    : conv
-            );
-
+            const messages = state.messagesByConversation[conversationId];
             return {
-                messagesByConversation: {
-                    ...state.messagesByConversation,
-                    [convId]: updated,
-                },
-                conversations: sortConversationsByActivity(updatedConversations),
+                messagesByConversation: messages
+                    ? { ...state.messagesByConversation, [conversationId]: messages.map(markDeleted) }
+                    : state.messagesByConversation,
+                // Deleting a message must not promote an older loaded page or
+                // change the conversation's chronological position.
+                conversations: state.conversations.map(updatePreview),
+                selectedConversation: state.selectedConversation
+                    ? updatePreview(state.selectedConversation)
+                    : null,
             };
         }),
 

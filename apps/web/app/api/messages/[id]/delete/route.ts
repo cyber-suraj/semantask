@@ -6,6 +6,7 @@ import Message, { IMessagePopulated } from "@/models/Message";
 import { normalizeMessage } from "@/server/normalizers/message.normalizer";
 import { getInternalSocketServerUrl } from "@/lib/socket/socketConfig";
 import { createInternalRequestHeaders } from "@semantask/types/utils/internal-bridge-auth";
+import type { MessageDeletePayload } from "@semantask/types";
 
 export async function DELETE(req: Request, { params }: { params: Promise<{ id: string }> }) {
     const { id } = await params;
@@ -43,12 +44,16 @@ export async function DELETE(req: Request, { params }: { params: Promise<{ id: s
     }
 
     const normalized = normalizeMessage(populated);
+    const payload: MessageDeletePayload = {
+        messageId: normalized._id,
+        conversationId: normalized.conversationId,
+    };
     const res = await fetch(`${getInternalSocketServerUrl()}/internal/message-deleted`, {
         method: "POST",
         headers: createInternalRequestHeaders(),
         body: JSON.stringify({
-            conversationId: message.conversationId.toString(),
-            payload: normalized,
+            conversationId: payload.conversationId,
+            payload,
         }),
     });
     if (!res.ok) throw new Error("Failed to broadcast message deletion");

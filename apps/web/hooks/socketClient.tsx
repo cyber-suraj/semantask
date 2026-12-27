@@ -8,6 +8,7 @@ import {
     type ClientToServerEvents,
     SocketEvents,
     type TypingPayload,
+    type MessageDeletePayload,
     // SocketEvents,
 } from "@semantask/types";
 import useChatStore from "@/store/chat-store";
@@ -159,17 +160,8 @@ export function registerGlobalSocketListeners() {
         await fetchConversationById(conversationId);
     };
 
-    const handleMessageDelete = (payload: { messageId: string; conversationId: string }) => {
-        console.log("🔌 MESSAGE_DELETE", payload);
-        // Handle minimal payload: mark message as deleted locally
-        // Socket server is stateless; client manages message state
-        const { messageId, conversationId } = payload;
-        useChatStore.getState().updateDeletedMessage({
-            _id: messageId,
-            conversationId,
-            content: "This message was deleted",
-            isDeleted: true,
-        } as any);
+    const handleMessageDelete = ({ messageId, conversationId }: MessageDeletePayload) => {
+        useChatStore.getState().updateDeletedMessage(conversationId, messageId);
     };
 
     const handleMessageReaction = (dto: unknown) => {
